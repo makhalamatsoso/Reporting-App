@@ -1,0 +1,107 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isAdmin() {
+      return request.auth.token.role == 'pl' || request.auth.token.role == 'admin';
+    }
+    
+    function isPRL() {
+      return request.auth.token.role == 'prl' || request.auth.token.role == 'pl';
+    }
+    
+    function isLecturer() {
+      return request.auth.token.role == 'lecturer';
+    }
+    
+    function isStudent() {
+      return request.auth.token.role == 'student';
+    }
+    
+    function isOwnDocument(userId) {
+      return request.auth.uid == userId;
+    }
+    
+    // Only FICT faculty access
+    function hasFICTAccess() {
+      return request.auth.token.faculty == 'FICT' || isAdmin();
+    }
+    
+    // Users collection
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated();
+      allow update: if isAuthenticated() && (isOwnDocument(userId) || isAdmin());
+      allow delete: if isAdmin();
+    }
+    
+    // Students collection
+    match /students/{studentId} {
+      allow read: if isAuthenticated() && hasFICTAccess();
+      allow create, update: if isAuthenticated() && isOwnDocument(studentId);
+      allow delete: if isAdmin();
+    }
+    
+    // Lecturers collection
+    match /lecturers/{lecturerId} {
+      allow read: if isAuthenticated() && (isPRL() || isAdmin() || isOwnDocument(lecturerId));
+      allow create, update: if isAuthenticated() && isOwnDocument(lecturerId);
+      allow delete: if isAdmin();
+    }
+    
+    // Reports collection
+    match /reports/{reportId} {
+      allow read: if isAuthenticated() && hasFICTAccess();
+      allow create: if isAuthenticated() && isLecturer();
+      allow update: if isAuthenticated() && (isPRL() || (isLecturer() && resource.data.lecturerId == request.auth.uid));
+      allow delete: if isAdmin();
+    }
+    
+    // Ratings collection
+    match /ratings/{ratingId} {
+      allow read: if isAuthenticated() && hasFICTAccess();
+      allow create: if isAuthenticated() && isStudent();
+      allow update: if isAuthenticated() && (isStudent() && resource.data.studentId == request.auth.uid);
+      allow delete: if isAdmin();
+    }
+    
+    // Feedback collection (PRL feedback on reports)
+    match /feedback/{feedbackId} {
+      allow read: if isAuthenticated() && hasFICTAccess();
+      allow create: if isAuthenticated() && isPRL();
+      allow update: if isAuthenticated() && isPRL();
+      allow delete: if isAdmin();
+    }
+    
+    // Notifications collection
+    match /notifications/{notificationId} {
+      allow read: if isAuthenticated() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create, update: if isAuthenticated();
+      allow delete: if isAdmin();
+    }
+    
+    // Faculty structure collection (FICT only)
+    match /faculty/{facultyKey} {
+      allow read: if isAuthenticated() && facultyKey == 'FICT';
+      allow write: if isAdmin();
+    }
+    
+    // Programmes collection (FICT only)
+    match /programmes/{programmeId} {
+      allow read: if isAuthenticated();
+      allow write: if isPRL() || isAdmin();
+    }
+    
+    // Modules collection (FICT only)
+    match /modules/{moduleId} {
+      allow read: if isAuthenticated();
+      allow write: if isPRL() || isAdmin();
+    }
+  }
+}
